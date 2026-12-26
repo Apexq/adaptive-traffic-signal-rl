@@ -159,7 +159,7 @@ def main():
     parser.add_argument("--duration", type=int, default=1800, help="Simulation duration in seconds (default: 1800)")
     parser.add_argument("--seed", type=int, default=20001, help="SUMO seed (default: 20001)")
     experiments = BASE_DIR / "artifacts/v2/cologne3"
-    parser.add_argument("--training-log", type=Path, default=experiments / "graph/training_log.csv")
+    parser.add_argument("--training-log", type=Path, default=experiments / "graph-v3/training_log.csv")
     parser.add_argument("--experiments", type=Path, default=experiments)
     args = parser.parse_args()
 
