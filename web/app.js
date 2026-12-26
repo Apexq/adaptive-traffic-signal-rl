@@ -6,13 +6,15 @@
 (function () {
   "use strict";
 
-  const MODES = ["fixed", "actuated", "maxpressure", "dqn"];
+  const MODES = ["fixed", "actuated", "maxpressure", "dqn", "graph", "graph-dqn"];
 
   const MODE_LABELS = {
     fixed: { name: "1. Sabit Süreli (Fixed-Time)", badge: "Baz Çizgi", rowClass: "" },
     actuated: { name: "2. Sensörlü (Actuated)", badge: "Klasik", rowClass: "" },
     maxpressure: { name: "3. Max-Pressure", badge: "Adaptif", rowClass: "" },
-    dqn: { name: "4. Akıllı DQN RL (Bizim Model)", badge: "Önerilen", rowClass: "bg-emerald-500/10" },
+    dqn: { name: "4. Yerel DQN", rowClass: "" },
+    graph: { name: "5. Hibrit Graph", rowClass: "bg-violet-500/10" },
+    "graph-dqn": { name: "6. Graph-DQN", rowClass: "bg-sky-500/10" },
   };
 
   const state = {
@@ -55,6 +57,7 @@
         },
       ])
     ),
+    duration: document.getElementById("benchmark-duration"),
     tbody: document.getElementById("benchmark-tbody"),
     chartBenchmark: document.getElementById("chart-benchmark"),
     chartLearning: document.getElementById("chart-learning"),
@@ -91,7 +94,7 @@
       renderFrame(state.frameIndex);
     }
     if (state.benchmark) {
-      renderBenchmarkChart(state.benchmark.benchmark);
+      renderBenchmarkChart(state.benchmark[el.duration.value]);
       renderLearningChart(state.benchmark.learning_curve);
     }
   }
@@ -139,8 +142,16 @@
         el.scrubber.max = String(state.totalFrames - 1);
       }
 
-      renderBenchmarkTable(benchData.benchmark);
-      renderBenchmarkChart(benchData.benchmark);
+      const local = benchData.benchmark.find(row => row.mode === "dqn");
+      const learned = benchData.benchmark.find(row => row.mode === "graph-dqn");
+      const change = 100 * (learned.wait_mean / local.wait_mean - 1);
+      document.getElementById("kpi-wait").textContent = learned.wait_mean.toFixed(2) + " sn";
+      document.getElementById("kpi-difference").textContent = local.wait_mean
+        ? (change > 0 ? "+" : "") + change.toFixed(1) + "%" : "—";
+      document.getElementById("kpi-queue").textContent = learned.queue_mean.toFixed(2);
+      document.getElementById("kpi-trips").textContent = learned.completed_mean.toFixed(1);
+      el.duration.addEventListener("change", showExperiment);
+      showExperiment();
       renderLearningChart(benchData.learning_curve);
       renderFrame(0);
     } catch (err) {
@@ -321,7 +332,13 @@
         drawScene(ui.canvas, frame);
       }
 
-      ui.queue.textContent = String(frame.qh);
+      ui.queue.textContent = String(frame.q);
+      if (mode === "graph" || mode === "graph-dqn") {
+        document.getElementById(mode + "-departures").textContent = frame.departures;
+      }
+      if (mode === "graph") {
+        document.getElementById("graph-changes").textContent = frame.changes;
+      }
       ui.completed.textContent = String(frame.arrived);
       ui.co2.textContent = frame.co2.toFixed(1) + " kg";
     }
@@ -463,20 +480,31 @@
     }
   }
 
+  function showExperiment() {
+    const rows = state.benchmark[el.duration.value];
+    const minutes = el.duration.value === "hour" ? 60 : 30;
+    document.getElementById("table-duration").textContent = minutes;
+    const wait = mode => rows.find(row => row.mode === mode).wait_mean.toFixed(2);
+    document.getElementById("graph-result").textContent =
+      `${minutes} dk ortalama bekleme · Yerel DQN ${wait("dqn")} sn · Hibrit Graph ${wait("graph")} sn · Graph-DQN ${wait("graph-dqn")} sn`;
+    renderBenchmarkTable(rows);
+    renderBenchmarkChart(rows);
+  }
+
   function renderBenchmarkTable(rows) {
     if (!el.tbody || !rows) return;
     el.tbody.innerHTML = rows
       .map((row) => {
         const meta = MODE_LABELS[row.mode] || { name: row.mode, badge: "", rowClass: "" };
-        const isDqn = row.mode === "dqn";
+        const isDqn = row.mode === "graph-dqn";
         const collisions = Math.round(row.collisions_mean * 5);
         const teleports = Math.round(row.teleports_mean * 5);
 
         let safetyBadge = "";
         if (collisions === 0 && teleports === 0) {
-          safetyBadge = `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-mono text-emerald-300">0 Kaza · 0 Teleport</span>`;
+          safetyBadge = `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-mono text-emerald-300">0 araç · 0 Teleport</span>`;
         } else {
-          safetyBadge = `<span class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-xs font-mono text-amber-300">${collisions} Kaza · ${teleports} Teleport</span>`;
+          safetyBadge = `<span class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-xs font-mono text-amber-300">${collisions} araç · ${teleports} Teleport</span>`;
         }
 
         return `
@@ -484,11 +512,6 @@
             <td class="px-6 py-4 font-semibold ${isDqn ? "text-emerald-300" : "text-white"}">
               <div class="flex items-center gap-2">
                 <span>${meta.name}</span>
-                ${
-                  isDqn
-                    ? `<span class="rounded bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-mono text-emerald-300">ÖNERİLEN</span>`
-                    : ""
-                }
               </div>
             </td>
             <td class="px-6 py-4 font-mono ${isDqn ? "text-emerald-300 font-bold" : "text-slate-200"}">${row.wait_mean.toFixed(2)} ± ${row.wait_std.toFixed(2)}s</td>
@@ -515,7 +538,7 @@
     const gridCol = isLight ? "rgba(148, 163, 184, 0.35)" : "rgba(51, 65, 85, 0.35)";
     const queueCol = isLight ? "#0284c7" : "#38bdf8";
 
-    const labels = ["Fixed-Time", "Actuated", "Max-Pressure", "DQN RL"];
+    const labels = ["Fixed-Time", "Actuated", "Max-Pressure", "DQN", "Hibrit", "Graph-DQN"];
     const waitMeans = rows.map((r) => r.wait_mean);
     const queueMeans = rows.map((r) => r.queue_mean);
 
@@ -532,8 +555,10 @@
               "rgba(251, 146, 60, 0.78)",
               "rgba(245, 158, 11, 0.78)",
               "rgba(16, 185, 129, 0.88)",
+              "rgba(139, 92, 246, 0.82)",
+              "rgba(14, 165, 233, 0.85)",
             ],
-            borderColor: ["#e11d48", "#ea580c", "#d97706", "#059669"],
+            borderColor: ["#e11d48", "#ea580c", "#d97706", "#059669", "#8b5cf6", "#0ea5e9"],
             borderWidth: 1.5,
             borderRadius: 6,
             yAxisID: "y",
@@ -591,7 +616,7 @@
     const gridCol = isLight ? "rgba(148, 163, 184, 0.35)" : "rgba(51, 65, 85, 0.35)";
 
     const labels = curve.map((c) => "Ep " + c.ep);
-    const waitVals = curve.map((c) => c.wait);
+    const completionValues = curve.map((c) => c.completion);
     const bestVals = curve.map((c) => c.best);
 
     state.charts.learning = new Chart(el.chartLearning, {
@@ -600,8 +625,8 @@
         labels,
         datasets: [
           {
-            label: "Bölüm Ort. Bekleme (sn)",
-            data: waitVals,
+            label: "Tamamlanma (%)",
+            data: completionValues,
             borderColor: isLight ? "#0284c7" : "#38bdf8",
             backgroundColor: isLight ? "rgba(2, 132, 199, 0.12)" : "rgba(56, 189, 248, 0.12)",
             borderWidth: 2,
@@ -610,7 +635,7 @@
             fill: true,
           },
           {
-            label: "En İyi Skor İlerlemesi (Best)",
+            label: "En iyi (%)",
             data: bestVals,
             borderColor: isLight ? "#059669" : "#10b981",
             borderDash: [5, 4],
@@ -634,7 +659,7 @@
             grid: { color: gridCol },
           },
           y: {
-            title: { display: true, text: "Bekleme Süresi (sn)", color: tickCol },
+            title: { display: true, text: "Tamamlanma (%)", color: tickCol },
             ticks: { color: tickCol },
             grid: { color: gridCol },
           },
