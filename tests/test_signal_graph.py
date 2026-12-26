@@ -1,0 +1,86 @@
+import os
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from corridor3_runner import RealNetworkSimulation, SUMOCFG_C3
+from rl_agent import DQNAgent
+from signal_graph import SignalGraph, coordinated_action, corridors
+
+
+class GraphTests(unittest.TestCase):
+    def test_real_networks(self):
+        a, b, c = "360082", "360086", "GS_cluster_2415878664_254486231_359566_359576"
+        paths = corridors(SUMOCFG_C3)
+        self.assertEqual({(x, y) for x, y, _ in paths}, {(a, b), (b, a), (b, c), (c, b)})
+        self.assertEqual(paths[a, b, "-241660955#16"], {"-241660955#10"})
+        self.assertFalse(corridors(SUMOCFG_C3.parents[1] / "cologne1/cologne1.sumocfg"))
+
+    def test_route_filter_arrival_window_and_reverse_occupancy(self):
+        conn = Mock()
+        topology = {
+            "360082": dict(lanes=["in_0"], links=[[("in_0", "-241660955#16_0", "")]],
+                           phases=[dict(links={0})]),
+            "360086": dict(lanes=["-241660955#10_0"], links=[[], []],
+                           phases=[dict(links={0}), dict(links={1})]),
+        }
+        conn.lane.getLength.return_value = 100
+        engine = SimpleNamespace(conn=conn, topology=topology, sumocfg_path=SUMOCFG_C3)
+        paths = {("360082", "360086", "-241660955#16"): {"-241660955#10"}}
+        with unittest.mock.patch("signal_graph.corridors", return_value=paths):
+            graph = SignalGraph(engine)
+        conn.edge.getLastStepVehicleIDs.return_value = ["car", "side", "far"]
+        conn.vehicle.getRouteIndex.return_value = 1
+        conn.vehicle.getRoute.side_effect = lambda v: ["other" if v == "side" else "in", "-241660955#16"]
+        conn.vehicle.getNextTLS.side_effect = lambda v: [("360086", 1, 160 if v == "far" else 120, "r")]
+        conn.vehicle.getSpeed.return_value = 10
+        conn.simulation.getArrivedIDList.return_value = []
+        conn.lane.getLastStepVehicleNumber.return_value = 15
+        conn.lane.getLastStepLength.return_value = 5
+        graph.track(conn)
+        graph.track(conn)
+        self.assertEqual(graph.sent, 2)
+        messages = graph.snapshot(engine)
+        self.assertEqual(messages["360086"], [(0, 0), (0.125, 0)])
+        self.assertEqual(messages["360082"], [(0, 0.75)])
+        conn.simulation.getArrivedIDList.return_value = ["car", "far"]
+        graph.track(conn)
+        self.assertFalse(graph.tracked)
+
+    def test_hybrid_respects_mask_and_keeps_original_features(self):
+        agent = DQNAgent()
+        rows = [[0.] * 8, [0.] * 8]
+        self.assertEqual(coordinated_action(agent, rows, [True, False], [(0, 1), (1, 0)]), 0)
+        self.assertEqual(rows, [[0.] * 8, [0.] * 8])
+        mask = [True, True]
+        self.assertEqual(coordinated_action(agent, rows, mask, [(0, 0)] * 2),
+                         agent.select_action(rows, mask, evaluate=True))
+
+    def test_pressure_and_arrivals_recompute_competing_demand(self):
+        agent = Mock()
+        rows = [[0.25] + [0.] * 7, [0.] * 8]
+        coordinated_action(agent, rows, [True, True], [(0., 0.75), (0.5, 0.)])
+        adjusted, mask = agent.select_action.call_args.args
+        self.assertEqual([row[0] for row in adjusted], [0.0625, 0.125])
+        self.assertEqual([row[3] for row in adjusted], [0.125, 0.0625])
+        self.assertEqual(mask, [True, True])
+
+    def test_local_model_rejected_by_graph_network(self):
+        model = SUMOCFG_C3.parents[2] / "models/dqn_cologne3_trained.json"
+        with self.assertRaises(ValueError):
+            RealNetworkSimulation(mode="graph-dqn", model_path=model)
+
+    @unittest.skipUnless(os.environ.get("RUN_SUMO_TESTS") == "1", "requires SUMO")
+    def test_graph_training_and_terminal_observations(self):
+        agent = DQNAgent(in_dim=10, h1_dim=8, h2_dim=8)
+        result = RealNetworkSimulation(mode="graph-dqn", agent=agent, train_mode=True,
+                                       sim_duration=120).run(verbose=False)
+        self.assertGreater(result["graph_departures"], 0)
+        self.assertGreater(agent.train_steps, 0)
+        rows = [row for item in agent.replay_buffer for index in (0, 3) for row in item[index]]
+        self.assertTrue(all(len(row) == 10 for row in rows))
+        self.assertTrue(all(any(row[index] > 0 for row in rows) for index in (8, 9)))
+        self.assertEqual(sum(item[4] for item in agent.replay_buffer), 3)
