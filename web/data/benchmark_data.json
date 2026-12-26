@@ -62,13 +62,13 @@
     },
     {
       "mode": "graph-dqn",
-      "wait_mean": 39.42,
-      "wait_std": 51.18,
-      "queue_mean": 12.73,
-      "queue_std": 12.91,
-      "travel_mean": 64.49,
-      "co2_mean": 274.8,
-      "completed_mean": 1517.2,
+      "wait_mean": 12.78,
+      "wait_std": 1.29,
+      "queue_mean": 6.03,
+      "queue_std": 0.28,
+      "travel_mean": 62.27,
+      "co2_mean": 225.36,
+      "completed_mean": 1625.4,
       "collisions_mean": 0.0,
       "teleports_mean": 0.0
     }
@@ -136,13 +136,13 @@
     },
     {
       "mode": "graph-dqn",
-      "wait_mean": 13.29,
-      "wait_std": 0.9,
-      "queue_mean": 5.72,
-      "queue_std": 0.26,
-      "travel_mean": 62.93,
-      "co2_mean": 394.22,
-      "completed_mean": 2815.6,
+      "wait_mean": 12.18,
+      "wait_std": 2.12,
+      "queue_mean": 5.88,
+      "queue_std": 1.27,
+      "travel_mean": 61.63,
+      "co2_mean": 387.46,
+      "completed_mean": 2819.6,
       "collisions_mean": 0.0,
       "teleports_mean": 0.0
     }
@@ -150,253 +150,253 @@
   "learning_curve": [
     {
       "ep": 1,
-      "completion": 64.93,
-      "best": 64.93
+      "completion": 98.27,
+      "best": 98.27
     },
     {
       "ep": 2,
-      "completion": 57.24,
-      "best": 64.93
+      "completion": 98.6,
+      "best": 98.6
     },
     {
       "ep": 3,
-      "completion": 60.91,
-      "best": 64.93
+      "completion": 97.74,
+      "best": 98.6
     },
     {
       "ep": 4,
-      "completion": 62.58,
-      "best": 64.93
+      "completion": 84.34,
+      "best": 98.6
     },
     {
       "ep": 5,
-      "completion": 57.54,
-      "best": 64.93
+      "completion": 98.33,
+      "best": 98.6
     },
     {
       "ep": 6,
-      "completion": 86.94,
-      "best": 86.94
+      "completion": 98.68,
+      "best": 98.68
     },
     {
       "ep": 7,
-      "completion": 84.71,
-      "best": 86.94
+      "completion": 98.65,
+      "best": 98.68
     },
     {
       "ep": 8,
-      "completion": 87.35,
-      "best": 87.35
+      "completion": 83.32,
+      "best": 98.68
     },
     {
       "ep": 9,
-      "completion": 74.39,
-      "best": 87.35
+      "completion": 98.62,
+      "best": 98.68
     },
     {
       "ep": 10,
-      "completion": 91.4,
-      "best": 91.4
+      "completion": 82.29,
+      "best": 98.68
     },
     {
       "ep": 11,
-      "completion": 92.53,
-      "best": 92.53
+      "completion": 98.68,
+      "best": 98.68
     },
     {
       "ep": 12,
-      "completion": 98.14,
-      "best": 98.14
+      "completion": 98.53,
+      "best": 98.68
     },
     {
       "ep": 13,
-      "completion": 90.83,
-      "best": 98.14
+      "completion": 98.7,
+      "best": 98.7
     },
     {
       "ep": 14,
-      "completion": 98.17,
-      "best": 98.17
+      "completion": 98.73,
+      "best": 98.73
     },
     {
       "ep": 15,
-      "completion": 79.05,
-      "best": 98.17
+      "completion": 98.81,
+      "best": 98.81
     },
     {
       "ep": 16,
-      "completion": 98.33,
-      "best": 98.33
+      "completion": 98.68,
+      "best": 98.81
     },
     {
       "ep": 17,
-      "completion": 98.61,
-      "best": 98.61
+      "completion": 98.84,
+      "best": 98.84
     },
     {
       "ep": 18,
-      "completion": 98.65,
-      "best": 98.65
+      "completion": 98.69,
+      "best": 98.84
     },
     {
       "ep": 19,
-      "completion": 98.55,
-      "best": 98.65
+      "completion": 98.51,
+      "best": 98.84
     },
     {
       "ep": 20,
-      "completion": 98.46,
-      "best": 98.65
+      "completion": 98.38,
+      "best": 98.84
     },
     {
       "ep": 21,
-      "completion": 74.6,
-      "best": 98.65
+      "completion": 98.6,
+      "best": 98.84
     },
     {
       "ep": 22,
-      "completion": 83.15,
-      "best": 98.65
+      "completion": 87.57,
+      "best": 98.84
     },
     {
       "ep": 23,
-      "completion": 95.86,
-      "best": 98.65
+      "completion": 81.45,
+      "best": 98.84
     },
     {
       "ep": 24,
-      "completion": 98.6,
-      "best": 98.65
+      "completion": 98.67,
+      "best": 98.84
     },
     {
       "ep": 25,
-      "completion": 98.53,
-      "best": 98.65
+      "completion": 82.95,
+      "best": 98.84
     },
     {
       "ep": 26,
-      "completion": 98.56,
-      "best": 98.65
+      "completion": 98.62,
+      "best": 98.84
     },
     {
       "ep": 27,
-      "completion": 98.58,
-      "best": 98.65
+      "completion": 98.56,
+      "best": 98.84
     },
     {
       "ep": 28,
-      "completion": 98.75,
-      "best": 98.75
+      "completion": 98.63,
+      "best": 98.84
     },
     {
       "ep": 29,
-      "completion": 98.7,
-      "best": 98.75
+      "completion": 98.62,
+      "best": 98.84
     },
     {
       "ep": 30,
-      "completion": 81.43,
-      "best": 98.75
+      "completion": 98.61,
+      "best": 98.84
     },
     {
       "ep": 31,
-      "completion": 98.74,
-      "best": 98.75
+      "completion": 98.73,
+      "best": 98.84
     },
     {
       "ep": 32,
-      "completion": 81.44,
-      "best": 98.75
+      "completion": 98.66,
+      "best": 98.84
     },
     {
       "ep": 33,
-      "completion": 98.69,
-      "best": 98.75
+      "completion": 98.61,
+      "best": 98.84
     },
     {
       "ep": 34,
       "completion": 98.67,
-      "best": 98.75
+      "best": 98.84
     },
     {
       "ep": 35,
-      "completion": 81.35,
-      "best": 98.75
+      "completion": 81.47,
+      "best": 98.84
     },
     {
       "ep": 36,
-      "completion": 83.77,
-      "best": 98.75
+      "completion": 98.67,
+      "best": 98.84
     },
     {
       "ep": 37,
-      "completion": 98.28,
-      "best": 98.75
+      "completion": 98.72,
+      "best": 98.84
     },
     {
       "ep": 38,
-      "completion": 97.44,
-      "best": 98.75
+      "completion": 98.74,
+      "best": 98.84
     },
     {
       "ep": 39,
-      "completion": 98.55,
-      "best": 98.75
+      "completion": 98.52,
+      "best": 98.84
     },
     {
       "ep": 40,
-      "completion": 98.66,
-      "best": 98.75
+      "completion": 98.72,
+      "best": 98.84
     },
     {
       "ep": 41,
-      "completion": 98.66,
-      "best": 98.75
+      "completion": 85.21,
+      "best": 98.84
     },
     {
       "ep": 42,
-      "completion": 98.67,
-      "best": 98.75
+      "completion": 81.55,
+      "best": 98.84
     },
     {
       "ep": 43,
-      "completion": 98.65,
-      "best": 98.75
+      "completion": 98.56,
+      "best": 98.84
     },
     {
       "ep": 44,
-      "completion": 98.61,
-      "best": 98.75
+      "completion": 81.78,
+      "best": 98.84
     },
     {
       "ep": 45,
-      "completion": 98.66,
-      "best": 98.75
+      "completion": 98.74,
+      "best": 98.84
     },
     {
       "ep": 46,
-      "completion": 98.52,
-      "best": 98.75
+      "completion": 81.42,
+      "best": 98.84
     },
     {
       "ep": 47,
-      "completion": 98.55,
-      "best": 98.75
+      "completion": 98.72,
+      "best": 98.84
     },
     {
       "ep": 48,
-      "completion": 98.66,
-      "best": 98.75
+      "completion": 98.69,
+      "best": 98.84
     },
     {
       "ep": 49,
-      "completion": 98.73,
-      "best": 98.75
+      "completion": 98.69,
+      "best": 98.84
     },
     {
       "ep": 50,
-      "completion": 98.7,
-      "best": 98.75
+      "completion": 98.68,
+      "best": 98.84
     }
   ]
 }

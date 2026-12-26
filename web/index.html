@@ -423,7 +423,7 @@
 
         <div class="glass-card rounded-2xl p-6">
           <h3 class="text-base font-bold text-white mb-1">Graph-DQN · 50 eğitim bölümü</h3>
-          <p class="text-xs text-slate-400 mb-5">Her bölümde üç doğrulama koşusunun ortalama yolculuk tamamlama oranı. Kesikli çizgi o ana kadarki en iyi oranı gösterir.</p>
+          <p class="text-xs text-slate-400 mb-5">Her bölümde üç doğrulama koşusunun ortalama yolculuk tamamlama oranı. Kesikli çizgi en yüksek oranı gösterir. Kuyrukta ve ağa girişte biriken süreye göre 49. bölüm seçildi. Çarpışma kaydı olan 18. bölüm elendi.</p>
           <div class="h-72">
             <canvas id="chart-learning"></canvas>
           </div>
@@ -463,8 +463,8 @@
         </div>
         <div class="text-sm text-slate-300 leading-relaxed">
           <strong class="text-amber-300">Sonuçları okurken</strong>
-          Graph-DQN’nin 30 dakikalık 20002 tohumlu koşusunda ortalama bekleme 130,95 saniyeye çıktı.
-          Koşu bittiğinde 347 araç hâlâ yoldaydı. Bu koşu beşli ortalamaya dahildir.
+          20002 tohumlu 30 dakikalık koşuda Graph-DQN güncellemesiyle ortalama bekleme 130,95 saniyeden 11,50 saniyeye indi.
+          Tamamlanan sefer sayısı 1.118’den 1.626’ya çıktı. Tabloda güncellenmiş modelin sonuçları yer alıyor.
           Bekleme ortalaması yola çıkan tüm araçları, seyahat süresi tamamlanan yolculukları kapsar.
           SUMO’nun çarpışmaya karıştığını bildirdiği araçlar ile ışınlamalar beş koşunun toplamıdır.
         </div>
@@ -490,7 +490,7 @@
         <div class="lg:col-span-2 glass-card rounded-2xl p-6">
           <h3 class="text-base font-bold text-white mb-4 flex items-center gap-2">
             <i data-lucide="cpu" class="w-4 h-4 text-emerald-400"></i>
-            <span>Her faz için 8 yerel özellik ve 2 Graph-DQN girdisi</span>
+            <span>Graph-DQN için 8 yerel ve 2 komşu kavşak girdisi</span>
           </h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
@@ -522,8 +522,8 @@
               <div class="text-slate-300 mt-1">Aktif fazda geçen normalize yeşil süre (sarı/kırmızı boşlukta negatif).</div>
             </div>
             <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
-              <div class="font-mono text-amber-400 font-bold">x[7] · horizon_frac</div>
-              <div class="text-slate-300 mt-1">Sonlu ufuk (finite-horizon) bitişine kalan simülasyon süresi oranı.</div>
+              <div class="font-mono text-amber-400 font-bold">x[7] · oldest_wait</div>
+              <div class="text-slate-300 mt-1">Fazın hizmet verdiği araçlar arasındaki en uzun kesintisiz bekleme süresi 60 saniyeye bölünür ve 1 ile sınırlanır.</div>
             </div>
             <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
               <div class="font-mono text-sky-400 font-bold">x[8] · arrivals</div>
@@ -546,7 +546,7 @@
             <ul class="space-y-3 text-xs text-slate-300">
               <li class="flex items-start gap-2.5">
                 <span class="text-emerald-400 mt-0.5">✓</span>
-                <span><strong class="text-white">Sarı + Tümü Kırmızı Koruma:</strong> Faz değişiminde doğrudan kırmızıya atlanmaz; 3s sarı + 1s all-red uygulanır.</span>
+                <span><strong class="text-white">Sarı + Tümü Kırmızı Koruma:</strong> En az 3 saniye sarı ve 1 saniye tüm yönlerde kırmızı uygulanır. Graph-DQN, kavşak içindeki ilk bağlantı şeritlerinde duran araç varsa kırmızıyı en fazla 3 saniye uzatır.</span>
               </li>
               <li class="flex items-start gap-2.5">
                 <span class="text-emerald-400 mt-0.5">✓</span>
@@ -562,7 +562,7 @@
               </li>
               <li class="flex items-start gap-2.5">
                 <span class="text-emerald-400 mt-0.5">✓</span>
-                <span><strong class="text-white">29/29 test geçti.</strong> Tüm birim ve gerçek SUMO regresyon testleri başarıyla doğrulanmıştır.</span>
+                <span><strong class="text-white">Bekleme önceliği</strong> Graph-DQN, en az 60 saniyedir bekleyen bir araç varsa izin verilen fazlar arasında en uzun bekleyeni geçirenlere öncelik verir.</span>
               </li>
             </ul>
           </div>

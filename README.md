@@ -11,7 +11,7 @@ The primary benchmark environment is the 3-intersection **Cologne-3** corridor. 
 The browser compares six controllers on a synchronized 1,800-second SUMO recording
 (seed 20001). The results panel switches between independent 1,800 and 3,600 second
 runs on seeds 20001–20005. Waiting includes unfinished departed vehicles and travel
-time covers completed trips. Each horizon uses its own remaining-time feature.
+time covers completed trips. Graph-DQN uses individual waiting time in place of the local model’s remaining-time feature.
 
 | Controller | Wait, 30 min (s) | Wait, 60 min (s) | Queue, 60 min (veh) | Trips, 60 min |
 | --- | ---: | ---: | ---: | ---: |
@@ -20,20 +20,41 @@ time covers completed trips. Each horizon uses its own remaining-time feature.
 | Max-pressure | 12.66 | 19.38 | 5.75 | 2783.2 |
 | Local DQN | 13.44 | 11.14 | 5.04 | 2821.6 |
 | Hybrid graph | 13.07 | 11.01 | 4.86 | 2821.4 |
-| Graph-DQN | 39.42 | 13.29 | 5.73 | 2815.6 |
+| Graph-DQN | 12.78 | 12.18 | 5.88 | 2819.6 |
 
-Graph-DQN trained for 50 one-hour episodes with three validation seeds per episode.
-Episode 28 achieved the highest validation completion rate (98.75%). The packaged
-weights come from this episode. The run used SUMO 1.27.1 via libsumo and NumPy
-for accelerated double-precision updates. The standard TraCI and Python commands
-below use the same controller logic. Numerical differences can affect retraining.
+### Graph-DQN before and after retraining
 
-The hybrid slightly reduced average waiting relative to local DQN at both horizons.
-Learned Graph-DQN underperformed local DQN. At 30 minutes, seed 20002 reached
-130.95 seconds of waiting with 347 vehicles still on the road. A standard TraCI
-rerun reproduced that result. Both graph modes recorded zero collisions and
-teleports. SUMO emitted some emergency braking warnings. In each horizon
-Max-pressure recorded two vehicles involved in a collision and one teleport.
+Mean waiting per departed vehicle, in seconds. Each row uses paired demand seeds.
+The original group includes the diagnosis case. The additional group was kept
+out of training, validation and model selection. Large changes in the averages
+reflect gridlocks in the older policy.
+
+| Seeds | Duration | Previous | Revised |
+| --- | ---: | ---: | ---: |
+| 20001–20005 | 30 min | 39.42 | 12.78 |
+| 20001–20005 | 60 min | 13.29 | 12.18 |
+| 30001–30005 | 30 min | 35.95 | 13.35 |
+| 30001–30005 | 60 min | 120.77 | 11.03 |
+
+At 30 minutes, seed 20002 fell from 130.95 to 11.50 seconds. Completed trips
+rose from 1118 to 1626, vehicles on the road fell from 347 to 37 and pending
+insertions fell from 198 to zero. Maximum observed continuous waiting fell from
+857 to 126 seconds. Across all 20 pairs, waiting decreased in 18. At 60 minutes
+seeds 20004 and 20005 regressed by 0.36 and 0.21 seconds. The original group's
+mean queue increased from 5.72 to 5.88 vehicles at 60 minutes, where hybrid
+Graph still had the lowest mean waiting time.
+
+The new run trained from scratch for 50 one-hour episodes with three validation
+seeds per episode. Episode 49 had the lowest eligible validation cost (20,412
+vehicle-seconds, 98.69% completion). Episode 18 was rejected after two vehicles
+were involved in a collision and one teleported on validation seed 10001.
+Training resumed from episode 17 and reproduced the incident. The selected
+policy had zero collisions and teleports in the 20 evaluation runs. SUMO
+reported emergency braking in some runs.
+
+Training used SUMO 1.27.1 via libsumo with NumPy for accelerated double-precision
+updates. The standard TraCI runner also passed the 20002 regression test.
+Different numerical backends can lead to different weights after retraining.
 
 ## Setup
 
@@ -73,7 +94,7 @@ python -m http.server 8080 --directory web
 
 The website ships with ready-to-play data. To rebuild the site after training,
 use the selected weights in `models/graph_dqn_cologne3.json` and the training
-log in `artifacts/v2/cologne3/graph/`. Generate both benchmark summaries first.
+log in `artifacts/v2/cologne3/graph-v3/`. Generate both benchmark summaries first.
 
 ```powershell
 python src/corridor3_runner.py compare-all --duration 1800
@@ -114,7 +135,7 @@ the coordinated trajectory. The separate local run can follow a different trajec
   The queue input becomes (queue + 0.25 × a) × (1 − o). The competing queue
   is recomputed. The 15-second window and 0.25 weight are heuristic choices.
   All original legal-action masks and clearance rules apply.
-- `train-graph` learns from the original eight inputs plus a and o. It uses
+- `train-graph` uses the first seven local inputs, the longest stopped wait for each candidate divided by 60 seconds (capped at 1), plus a and o. It uses
   a separate feature schema, checkpoint and model directory. The learning
   objective remains local queue reduction. Use matching durations for training
   and evaluation. The following example starts a full experiment.
@@ -126,6 +147,53 @@ python src/corridor3_runner.py train-graph --duration 3600 --episodes 50
 python src/corridor3_runner.py graph-dqn --duration 3600 --headless
 ```
 
+### Replaying the 20002 incident
+
+On commit e8aa445, run the packaged Graph-DQN with seed 20002 for 1800 seconds.
+At t=933 s the downstream GS cluster switched from green candidate 0 to 2.
+At t=937 s, three vehicles were still stopped on internal lanes 11_1, 13_0
+and 1_1 as the crossing stream received green. Vehicles on 11_1, 13_0 and
+18_0 subsequently stopped together inside the junction. The earlier controller
+observed incoming lanes and neighbouring approaches but did not check these
+internal lanes before releasing the next stream.
+
+At t=1200 s, 76 vehicles were stopped on this signal's incoming lanes and
+69 were pending insertion across the network. At t=1321 s, the model selected
+candidate 3 with five stopped vehicles over legal candidates 0 and 2 with
+39 and 38. Counts can overlap. Movement 16 remained red for a vehicle that
+had accumulated 857 seconds of continuous waiting at the end of the run.
+
+Controlled reruns with the same frozen weights and demand gave the following
+results. Single-decision interventions affect the rest of the trajectory.
+
+| Intervention | Mean waiting (s) | Completed |
+| --- | ---: | ---: |
+| Original | 130.95 | 1118 |
+| Extend only the clearance following t=933 from 1 s to 4 s | 16.82 | 1624 |
+| Keep candidate 0 at t=933 for one more decision | 17.55 | 1623 |
+| Apply adaptive clearance throughout | 15.86 | 1624 |
+| Apply the waiting priority mask throughout | 16.42 | 1626 |
+| Use the 3600 s countdown for the first 1800 s | 14.74 | 1623 |
+
+The countdown changed the decisions for the same demand. The learned policy
+now uses the oldest stopped wait, so the planned end time no longer changes
+its phase inputs. The added clearance and priority rules address separate
+failure modes. No vehicle was manually removed to clear a queue.
+
+### Graph-DQN v3 control rules
+
+- After the standard clearance, check the first internal lanes of controlled
+  connections each tick. If any vehicle is stopped, extend all-red one tick at
+  a time, up to three extra seconds. This bounded check can miss vehicles
+  on longer internal paths.
+- If a vehicle has waited at least 60 consecutive seconds, prefer legal phases
+  serving the longest wait. The mask retains ties and respects the timing bounds.
+  The threshold triggers priority and does not guarantee a maximum wait.
+- Training, inference and replay use the same action mask. The validation score
+  minimizes mean queue vehicle-seconds plus pending insertion vehicle-seconds.
+  Completion rate breaks ties. The graph-v3 directory prevents accidental resume
+  with the earlier feature schema. Use commit e8aa445 for the original model.
+
 ## Explicit Training and Resume
 
 Run explicit 50-episode training from CLI when needed:
@@ -134,7 +202,7 @@ Run explicit 50-episode training from CLI when needed:
 python -u src/corridor3_runner.py train --episodes 50 --duration 3600
 ```
 
-Rerun that command to resume from the last completed episode. Each episode is followed by greedy evaluation on three fixed validation seeds (`10001..10003`). Checkpoint selection ranks mean validation trip completion rate first, then mean queue and insertion delay. Exploration decays once per completed episode.
+Rerun that command to resume from the last completed episode. Each episode is followed by greedy evaluation on three fixed validation seeds (`10001..10003`). Local DQN checkpoint selection ranks mean validation trip completion rate first, then mean queue and insertion delay. Exploration decays once per completed episode.
 
 To start an isolated new experiment without overwriting existing checkpoints, pass a fresh `--output-dir`:
 
@@ -160,7 +228,7 @@ For Cologne-1, pass `--scenario cologne1` to `src/corridor3_runner.py`. The reta
 ## Control and Learning Contract
 
 - Discovers the active traffic-light program and all green phases dynamically from the SUMO network (no synthetic IDs or fixed two-direction assumptions).
-- Every phase switch transitions **all currently green movements to yellow** (holding at least the successor yellow duration, minimum `3s`), followed by `1s` all-red clearance before activating the target phase. Direct green-to-red skips are prohibited.
+- Every phase switch transitions **all currently green movements to yellow** (holding at least the successor yellow duration, minimum `3s`), followed by at least `1s` all-red clearance before activating the target phase. Direct green-to-red skips are prohibited.
 - Enforced bounds per tick: major phases `10s..45s`, turn phases `4s..10s` (short green phases `<= 10s` in RESCO networks are classified as turn phases).
 - Phase demand counts vehicles by their next TLS link rather than shared-lane totals. Turn phases become selectable at `>= 2` halted vehicles or `>= 25s` accumulated waiting (hard timing constraints always take precedence).
 - Each local DQN candidate phase produces an 8-dimensional feature vector (`K x 8` input, variable `K`): normalized queue, vehicle count, clipped waiting, maximum competing normalized queue, active-phase indicator, major-phase indicator, normalized phase clock (negative during clearance), and remaining horizon fraction.
