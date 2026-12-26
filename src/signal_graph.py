@@ -4,7 +4,7 @@ from xml.etree import ElementTree as ET
 
 from runtime import FEATURE_SCHEMA
 
-GRAPH_SCHEMA = FEATURE_SCHEMA + "+arrivals-occupancy-v2"
+GRAPH_SCHEMA = FEATURE_SCHEMA.replace("horizon", "oldest-wait") + "+arrivals-occupancy-clearance-v3"
 
 
 def corridors(config):

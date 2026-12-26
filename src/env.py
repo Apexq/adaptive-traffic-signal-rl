@@ -14,6 +14,14 @@ def yellow_state(source):
     return "".join("y" if ch in "gG" else "r" for ch in source)
 
 
+def prioritize_waiting(mask, waits):
+    """Only narrow legal actions when a stopped vehicle has waited a minute."""
+    longest = max((w for w, legal in zip(waits, mask, strict=True) if legal), default=0.)
+    if longest < 60:
+        return mask
+    return [legal and w == longest for w, legal in zip(waits, mask, strict=True)]
+
+
 class TrafficSimulation:
     def __init__(self, sumocfg_path, use_gui=False, seed=42, sim_duration=3600,
                  delta_time=5, yellow_time=3, all_red_time=1,
@@ -32,6 +40,8 @@ class TrafficSimulation:
         if min_green_major > max_green_major or min_green_turn > max_green_turn:
             raise ValueError("Minimum green exceeds maximum green")
         self.finite_horizon = finite_horizon
+        self.graph_protection = False
+        self.oldest_waits = {}
         self.conn = None
         self.label = uuid.uuid4().hex
         self.audit = []  # optional bounded diagnostic trace; disabled by default
@@ -78,6 +88,8 @@ class TrafficSimulation:
             self.lanes = sorted({l for top in self.topology.values() for l in top["lanes"]})
             self.network_lanes = self.conn.lane.getIDList()
             self._movement_cache = {}
+            self.oldest_waits.clear()
+            self.clearance_extensions = 0
             for lane in self.network_lanes:
                 self.conn.lane.subscribe(lane, (tc.VAR_CO2EMISSION, tc.LAST_STEP_VEHICLE_HALTING_NUMBER))
             self.stats = dict(queue_vehicle_seconds=0.0, pending_vehicle_seconds=0.0,
@@ -111,7 +123,8 @@ class TrafficSimulation:
                                    links=allowed, lanes=sorted(phase_lanes), yellow=clearance))
             if len(phases) < 2:
                 raise ValueError(f"{tl}: at least two green phases required")
-            self.topology[tl] = dict(phases=phases, lanes=sorted(lanes), links=links)
+            internal = {via for group in links for _, _, via in group if via}
+            self.topology[tl] = dict(phases=phases, lanes=sorted(lanes), links=links, internal=internal)
             self.state[tl] = dict(active=0, target=0, elapsed=0.0, stage="green",
                                   remaining=0.0, since_decision=self.delta_time)
             self.conn.trafficlight.setRedYellowGreenState(tl, phases[0]["signal"])
@@ -141,6 +154,12 @@ class TrafficSimulation:
              sum(wait for link, speed, wait in vehicles.values() if link in p["links"]))
             for p in top["phases"]
         ]
+        if getattr(self, "graph_protection", False):
+            self.oldest_waits[tl] = [
+                max((wait for link, speed, wait in vehicles.values()
+                     if link in phase["links"] and speed < 0.1), default=0.)
+                for phase in top["phases"]
+            ]
         self._movement_cache[tl] = counts
         return counts
 
@@ -172,6 +191,11 @@ class TrafficSimulation:
         else:
             mask = demand
             mask[active] = True
+        if self.graph_protection:
+            waits = self.oldest_waits[tl]
+            for row, wait in zip(features, waits, strict=True):
+                row[7] = min(1., wait / 60.)
+            mask = prioritize_waiting(mask, waits)
         return features, mask
 
     def ready(self, tl):
@@ -211,6 +235,7 @@ class TrafficSimulation:
                 for tl, state in self.state.items()
             }))
         self.conn.simulationStep()
+        lane_values = self.conn.lane.getAllSubscriptionResults()
         self._movement_cache = {}
         for tl, state in self.state.items():
             state["since_decision"] += self.dt
@@ -220,13 +245,21 @@ class TrafficSimulation:
                 state["remaining"] -= self.dt
                 if state["remaining"] <= 1e-9:
                     if state["stage"] == "yellow":
-                        state.update(stage="all_red", remaining=self.all_red_time)
+                        state.update(stage="all_red", remaining=self.all_red_time, extra_red=0.)
                         signal = "r" * len(self.topology[tl]["phases"][0]["signal"])
+                    elif self.graph_protection and state["extra_red"] + self.dt <= 3.0 and any(
+                        lane_values[lane][tc.LAST_STEP_VEHICLE_HALTING_NUMBER]
+                        for lane in self.topology[tl]["internal"]
+                    ):
+                        # Recheck each tick and keep the signal red while the junction clears.
+                        state["remaining"] = self.dt
+                        state["extra_red"] += self.dt
+                        self.clearance_extensions += 1
+                        continue
                     else:
                         state.update(stage="green", active=state["target"], elapsed=0.0)
                         signal = self.topology[tl]["phases"][state["active"]]["signal"]
                     self.conn.trafficlight.setRedYellowGreenState(tl, signal)
-        lane_values = self.conn.lane.getAllSubscriptionResults()
         halting = {l: lane_values[l][tc.LAST_STEP_VEHICLE_HALTING_NUMBER] for l in self.lanes}
         self.last_queues = {tl: sum(halting[l] for l in top["lanes"])
                             for tl, top in self.topology.items()}

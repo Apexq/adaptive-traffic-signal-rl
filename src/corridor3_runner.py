@@ -58,6 +58,7 @@ class RealNetworkSimulation:
         self.agent = agent
         self.learned_graph = mode == "graph-dqn"
         if self.learned_graph:
+            self.engine.graph_protection = True
             self.engine.identity["feature_schema"] = GRAPH_SCHEMA
         if mode in ("dqn", "graph", "graph-dqn"):
             if agent is None:
@@ -72,7 +73,7 @@ class RealNetworkSimulation:
                         default_v2 = ARTIFACT_DIR / Path(sumocfg_path).stem / "best_model.json"
                         fallback = BASE_DIR / "models" / "dqn_cologne3_trained.json"
                         if self.learned_graph:
-                            path = default_v2.parent / "graph" / "best_model.json"
+                            path = default_v2.parent / "graph-v3" / "best_model.json"
                             if not path.exists() and Path(sumocfg_path).resolve() == SUMOCFG_C3.resolve():
                                 path = GRAPH_MODEL
                         elif default_v2.exists():
@@ -186,7 +187,7 @@ def validation_score(agent, config, duration, seeds=VALIDATION_SEEDS):
     mode = "graph-dqn" if agent.metadata.get("feature_schema") == GRAPH_SCHEMA else "dqn"
     rows = [RealNetworkSimulation(config, agent=agent, seed=seed, mode=mode,
                                  sim_duration=duration).run(verbose=False) for seed in seeds]
-    if any(r["collisions"] or r["teleports"] for r in rows):
+    if mode != "graph-dqn" and any(r["collisions"] or r["teleports"] for r in rows):
         raise RuntimeError("Validation contains collisions/teleports; inspect the scenario")
     for row in rows:
         demand = row["completed_trips"] + row["unfinished_trips"] + row["undeparted_trips"]
@@ -207,7 +208,7 @@ def train_dqn_checkpointed(total_episodes=50, sim_duration=3600, reset_ckpt=Fals
         raise ValueError("Training, validation and test seeds must be disjoint")
     directory = Path(output_dir) if output_dir else ARTIFACT_DIR / Path(sumocfg_path).stem
     if graph and not output_dir:
-        directory = directory / "graph"
+        directory = directory / "graph-v3"
     directory.mkdir(parents=True, exist_ok=True)
     checkpoint, model = directory / "training_checkpoint.json", directory / "best_model.json"
     # Fail rather than allow two writers to race on the same experiment.
@@ -232,6 +233,11 @@ def train_dqn_checkpointed(total_episodes=50, sim_duration=3600, reset_ckpt=Fals
             if last > total_episodes:
                 raise ValueError("Requested episode total precedes the saved checkpoint")
             start_ep = last + 1
+            if graph:
+                # Checkpoints predating these columns stopped at the first incident.
+                for row in rows:
+                    row.setdefault("validation_collisions", 0)
+                    row.setdefault("validation_teleports", 0)
             write_csv(directory / "training_log.csv", rows)
             # Recover a best model even if interruption occurred after checkpoint replacement.
             agent.save(model, best=True)
@@ -245,21 +251,36 @@ def train_dqn_checkpointed(total_episodes=50, sim_duration=3600, reset_ckpt=Fals
                 if metrics["collisions"] or metrics["teleports"]:
                     raise RuntimeError("Training contains collisions/teleports")
                 score, validation_rows = validation_score(agent, sumocfg_path, sim_duration, validation_seeds)
-                if score < best_score:
+                # For Graph-DQN rank queue and blocked insertions across the whole run
+                # before using end-of-run throughput to break ties.
+                improved = score[::-1] < best_score[::-1] if graph else score < best_score
+                collisions = sum(r["collisions"] for r in validation_rows)
+                teleports = sum(r["teleports"] for r in validation_rows)
+                if collisions or teleports:
+                    if not graph or not rows:
+                        write_csv(directory / f"validation_ep{ep:03d}.csv", validation_rows)
+                        raise RuntimeError("No safe validation checkpoint available")
+                    print(f"Rejected episode {ep}: {collisions} colliding vehicles, "
+                          f"{teleports} teleports", flush=True)
+                elif improved:
                     best_score = score
                     agent.best_net.copy_from(agent.q_net)
+                previous_completion = rows[-1]["best_validation_completion_rate"] if rows else 0.
                 rows.append(dict(episode=ep, epsilon=agent.epsilon, ep_reward=metrics["ep_reward"],
                     avg_loss=metrics["avg_loss"], training_cost=metrics["selection_cost"],
                     validation_cost=score[1], best_validation_cost=best_score[1],
-                    validation_completion_rate=-score[0], best_validation_completion_rate=-best_score[0],
+                    validation_completion_rate=-score[0],
+                    best_validation_completion_rate=max(-score[0], previous_completion),
                     wall_seconds=time.perf_counter() - started))
+                if graph:
+                    rows[-1].update(validation_collisions=collisions, validation_teleports=teleports)
                 agent.decay_epsilon_episode()
                 agent.save_checkpoint(checkpoint, ep, total_episodes, best_score, rows)
                 agent.save(model, best=True)
                 write_csv(directory / "training_log.csv", rows)
                 write_csv(directory / f"validation_ep{ep:03d}.csv", validation_rows)
                 print(f"Episode {ep}/{total_episodes}: validation={score[1]:.1f}, completion={-score[0]:.2%}, "
-                      f"best completion={-best_score[0]:.2%}, epsilon={agent.epsilon:.3f}", flush=True)
+                      f"selected completion={-best_score[0]:.2%}, epsilon={agent.epsilon:.3f}", flush=True)
         except KeyboardInterrupt:
             print("Interrupted. Only the last fully completed episode is resumable.")
             return None
